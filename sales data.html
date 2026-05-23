@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>企业销售全景数据大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts/map/js/china.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: linear-gradient(135deg, #0a1628 0%, #0d1f35 50%, #0a1628 100%); font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; }
+        .screen-container { width: 100%; height: 100vh; display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 0.12fr 0.22fr 0.35fr 0.31fr; gap: 12px; padding: 12px; }
+        .header { grid-column: 1 / 4; display: flex; justify-content: space-between; align-items: center; padding: 0 30px; background: linear-gradient(90deg, rgba(0, 120, 212, 0.15) 0%, rgba(0, 120, 212, 0.05) 100%); border-radius: 12px; border: 1px solid rgba(0, 120, 212, 0.3); }
+        .header-title { font-size: 28px; font-weight: 600; color: #fff; letter-spacing: 4px; }
+        .header-right { display: flex; align-items: center; gap: 20px; }
+        .period-switch { display: flex; background: rgba(0, 120, 212, 0.2); border-radius: 8px; padding: 4px; }
+        .period-btn { padding: 8px 20px; border-radius: 6px; font-size: 14px; cursor: pointer; transition: all 0.3s; }
+        .period-btn.active { background: #0078d4; color: #fff; }
+        .period-btn.inactive { color: rgba(255, 255, 255, 0.6); }
+        .filter-panel { display: flex; gap: 15px; align-items: center; }
+        .filter-item { display: flex; align-items: center; gap: 8px; color: rgba(255, 255, 255, 0.7); font-size: 13px; }
+        .filter-select { background: rgba(0, 120, 212, 0.2); border: 1px solid rgba(0, 120, 212, 0.3); border-radius: 6px; padding: 6px 12px; color: #fff; font-size: 13px; cursor: pointer; }
+        .kpi-card { background: linear-gradient(135deg, rgba(0, 120, 212, 0.12) 0%, rgba(0, 120, 212, 0.05) 100%); border-radius: 10px; border: 1px solid rgba(0, 120, 212, 0.25); padding: 20px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; position: relative; overflow: hidden; }
+        .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: linear-gradient(180deg, #0078d4 0%, #00a8e8 100%); }
+        .kpi-header { display: flex; justify-content: space-between; width: 100%; align-items: center; }
+        .kpi-label { font-size: 13px; color: rgba(255, 255, 255, 0.6); }
+        .kpi-icon { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+        .kpi-value { font-size: 36px; font-weight: 700; color: #fff; font-family: 'DIN Alternate', sans-serif; margin: 8px 0 6px; }
+        .kpi-footer { display: flex; align-items: center; gap: 10px; width: 100%; }
+        .kpi-change { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+        .kpi-change.up { color: #00d4aa; background: rgba(0, 212, 170, 0.15); }
+        .kpi-change.down { color: #ff6b6b; background: rgba(255, 107, 107, 0.15); }
+        .kpi-trend { font-size: 11px; color: rgba(255, 255, 255, 0.5); }
+        .chart-card { background: linear-gradient(135deg, rgba(0, 120, 212, 0.08) 0%, rgba(0, 120, 212, 0.03) 100%); border-radius: 10px; border: 1px solid rgba(0, 120, 212, 0.2); padding: 15px; display: flex; flex-direction: column; }
+        .chart-title { font-size: 15px; color: rgba(255, 255, 255, 0.85); margin-bottom: 12px; padding-left: 10px; border-left: 3px solid #0078d4; display: flex; justify-content: space-between; align-items: center; }
+        .chart-title .subtitle { font-size: 12px; font-weight: normal; color: rgba(255, 255, 255, 0.5); }
+        .chart-container { flex: 1; min-height: 0; }
+        .warning-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(255, 193, 7, 0.15); border-radius: 20px; font-size: 12px; color: #ffc107; animation: pulse 2s infinite; }
+        .warning-badge .icon { width: 10px; height: 10px; background: #ffc107; border-radius: 50%; animation: blink 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .kpi-section { grid-column: 1 / 4; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .trend-section { grid-column: 1 / 3; }
+        .channel-section { grid-column: 3 / 4; }
+        .product-section { grid-column: 1 / 2; }
+        .geo-section { grid-column: 2 / 4; }
+        .table-container { flex: 1; overflow: auto; }
+        .table-container::-webkit-scrollbar { width: 4px; }
+        .table-container::-webkit-scrollbar-track { background: rgba(0, 120, 212, 0.1); }
+        .table-container::-webkit-scrollbar-thumb { background: rgba(0, 120, 212, 0.3); border-radius: 2px; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .data-table th { text-align: left; padding: 10px 8px; color: rgba(255, 255, 255, 0.6); font-weight: 500; border-bottom: 1px solid rgba(0, 120, 212, 0.2); }
+        .data-table td { padding: 10px 8px; color: rgba(255, 255, 255, 0.85); border-bottom: 1px solid rgba(0, 120, 212, 0.1); }
+        .data-table tr:hover { background: rgba(0, 120, 212, 0.1); cursor: pointer; }
+        .rank { display: inline-flex; justify-content: center; align-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 600; }
+        .rank.top3 { background: linear-gradient(135deg, #ffd700 0%, #ffaa00 100%); color: #1a1a2e; }
+        .rank.other { background: rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.7); }
+        .category-tag { display: inline-flex; padding: 2px 8px; border-radius: 10px; font-size: 10px; }
+        .cat-bike { background: rgba(0, 120, 212, 0.3); color: #00a8e8; }
+        .cat-parts { background: rgba(0, 212, 170, 0.3); color: #00d4aa; }
+        .cat-cloth { background: rgba(255, 193, 7, 0.3); color: #ffc107; }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-overlay.show { display: flex; }
+        .modal-content { background: linear-gradient(135deg, #0d1f35 0%, #0a1628 100%); border-radius: 12px; border: 1px solid rgba(0, 120, 212, 0.3); padding: 20px; width: 600px; max-height: 80vh; overflow: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .modal-title { font-size: 18px; color: #fff; font-weight: 600; }
+        .modal-close { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 107, 107, 0.2); color: #ff6b6b; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .sql-panel { background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 15px; margin-top: 20px; }
+        .sql-label { font-size: 12px; color: rgba(255, 255, 255, 0.6); margin-bottom: 10px; }
+        .sql-code { font-family: 'Consolas', monospace; font-size: 11px; color: #00d4aa; white-space: pre-wrap; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <div class="screen-container">
+        <div class="header">
+            <div class="header-title">企业销售全景数据大屏</div>
+            <div class="header-right">
+                <div class="period-switch">
+                    <div class="period-btn active" id="yearBtn">年度</div>
+                    <div class="period-btn inactive" id="monthBtn">月度</div>
+                </div>
+                <div class="filter-panel">
+                    <div class="filter-item">
+                        <span>产品类别:</span>
+                        <select class="filter-select" id="categoryFilter">
+                            <option value="all">全部类别</option>
+                            <option value="自行车">自行车</option>
+                            <option value="配件">配件</option>
+                            <option value="服装">服装</option>
+                            <option value="头盔">头盔</option>
+                            <option value="鞋子">鞋子</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <span>区域:</span>
+                        <select class="filter-select" id="regionFilter">
+                            <option value="all">全部区域</option>
+                            <option value="华北">华北</option>
+                            <option value="华东">华东</option>
+                            <option value="华南">华南</option>
+                            <option value="华中">华中</option>
+                            <option value="西南">西南</option>
+                            <option value="西北">西北</option>
+                            <option value="东北">东北</option>
+                            <option value="港澳台">港澳台</option>
+                        </select>
+                    </div>
+                    <span class="warning-badge"><span class="icon"></span>实时监控</span>
+                    <button id="sqlBtn" style="background: rgba(0, 212, 170, 0.2); border: 1px solid rgba(0, 212, 170, 0.3); border-radius: 6px; padding: 6px 12px; color: #00d4aa; font-size: 13px; cursor: pointer;">数据来源</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="kpi-section">
+            <div class="kpi-card" id="salesKpi">
+                <div class="kpi-header">
+                    <span class="kpi-label">销售总额</span>
+                    <span class="kpi-icon" style="background: rgba(0, 168, 232, 0.2); color: #00a8e8;">¥</span>
+                </div>
+                <div class="kpi-value">¥0</div>
+                <div class="kpi-footer">
+                    <span class="kpi-change" id="salesChange">--</span>
+                    <span class="kpi-trend">较上年同期</span>
+                </div>
+            </div>
+            <div class="kpi-card" id="ordersKpi">
+                <div class="kpi-header">
+                    <span class="kpi-label">订单总量</span>
+                    <span class="kpi-icon" style="background: rgba(0, 212, 170, 0.2); color: #00d4aa;">📦</span>
+                </div>
+                <div class="kpi-value">0</div>
+                <div class="kpi-footer">
+                    <span class="kpi-change" id="ordersChange">--</span>
+                    <span class="kpi-trend">较上年同期</span>
+                </div>
+            </div>
+            <div class="kpi-card" id="customersKpi">
+                <div class="kpi-header">
+                    <span class="kpi-label">客户总数</span>
+                    <span class="kpi-icon" style="background: rgba(255, 193, 7, 0.2); color: #ffc107;">👥</span>
+                </div>
+                <div class="kpi-value">0</div>
+                <div class="kpi-footer">
+                    <span class="kpi-change" id="customersChange">--</span>
+                    <span class="kpi-trend">较上年同期</span>
+                </div>
+            </div>
+            <div class="kpi-card" id="hotProductsKpi">
+                <div class="kpi-header">
+                    <span class="kpi-label">热销产品数</span>
+                    <span class="kpi-icon" style="background: rgba(255, 107, 107, 0.2); color: #ff6b6b;">🔥</span>
+                </div>
+                <div class="kpi-value">0</div>
+                <div class="kpi-footer">
+                    <span class="kpi-change" id="hotProductsChange">--</span>
+                    <span class="kpi-trend">较上年同期</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-card trend-section">
+            <div class="chart-title">
+                <span>销售时间趋势</span>
+                <span class="subtitle">近12个月数据</span>
+            </div>
+            <div class="chart-container" id="trendChart"></div>
+        </div>
+
+        <div class="chart-card channel-section">
+            <div class="chart-title">
+                <span>销售渠道对比</span>
+                <span class="subtitle">网络销售 vs 经销商销售</span>
+            </div>
+            <div class="chart-container" id="channelChart"></div>
+        </div>
+
+        <div class="chart-card product-section">
+            <div class="chart-title">
+                <span>热销产品排行</span>
+                <span class="subtitle">Top 10（按销售额）</span>
+            </div>
+            <div class="table-container">
+                <table class="data-table" id="productTable">
+                    <thead>
+                        <tr><th>排名</th><th>产品名称</th><th>类别</th><th>销售额</th><th>销量</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="chart-card geo-section">
+            <div class="chart-title">
+                <span>客户地理分布</span>
+                <span class="subtitle">各区域销售总额</span>
+            </div>
+            <div class="chart-container" id="geoChart"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title" id="modalTitle">产品详情</div>
+                <div class="modal-close" id="modalClose">×</div>
+            </div>
+            <div id="modalBody"></div>
+            <div class="sql-panel">
+                <div class="sql-label">数据来源SQL</div>
+                <div class="sql-code" id="modalSql"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="sqlModal">
+        <div class="modal-content" style="width: 900px;">
+            <div class="modal-header">
+                <div class="modal-title">AdventureWorksDW 数据来源说明</div>
+                <div class="modal-close" id="sqlModalClose">×</div>
+            </div>
+            <div id="sqlModalBody" style="max-height: 70vh; overflow-y: auto;">
+                <div style="margin-bottom: 20px;">
+                    <h3 style="color: #00a8e8; margin-bottom: 10px; font-size: 16px;">📊 数仓表结构</h3>
+                    <div style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px;">
+                        <div style="color: rgba(255,255,255,0.6); font-size: 12px; margin-bottom: 10px;">核心表及关键字段：</div>
+                        <pre style="color: #00d4aa; font-family: 'Consolas', monospace; font-size: 11px; white-space: pre-wrap;" id="schemaTables"></pre>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 20px;">
+                    <h3 style="color: #00a8e8; margin-bottom: 10px; font-size: 16px;">🔗 表关联关系</h3>
+                    <div style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px;" id="schemaRelationships">
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 20px;">
+                    <h3 style="color: #00a8e8; margin-bottom: 10px; font-size: 16px;">📝 核心SQL查询</h3>
+                    <div style="display: flex; flex-wrap: gap: 10px; margin-bottom: 15px;" id="sqlTabs">
+                    </div>
+                    <div id="sqlContent" style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px;">
+                        <div style="color: rgba(255,255,255,0.6); font-size: 12px; margin-bottom: 10px;" id="sqlDescription"></div>
+                        <pre style="color: #00d4aa; font-family: 'Consolas', monospace; font-size: 11px; white-space: pre-wrap;" id="sqlQuery"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const mockData = {
+            yearData: {
+                totalSales: 8450000,
+                totalOrders: 12580,
+                totalCustomers: 8420,
+                hotProducts: 128,
+                salesChange: 12.5,
+                ordersChange: 8.3,
+                customersChange: 5.2,
+                hotProductsChange: 15.8
+            },
+            monthData: {
+                totalSales: 695833,
+                totalOrders: 1048,
+                totalCustomers: 702,
+                hotProducts: 45,
+                salesChange: 8.7,
+                ordersChange: 5.2,
+                customersChange: 3.8,
+                hotProductsChange: 12.3
+            },
+            monthlyData: [
+                { month: '2024-01', sales: 580000, orders: 890, lastYearSales: 510000, lastYearOrders: 820 },
+                { month: '2024-02', sales: 620000, orders: 950, lastYearSales: 550000, lastYearOrders: 880 },
+                { month: '2024-03', sales: 680000, orders: 1050, lastYearSales: 600000, lastYearOrders: 960 },
+                { month: '2024-04', sales: 720000, orders: 1120, lastYearSales: 640000, lastYearOrders: 1020 },
+                { month: '2024-05', sales: 780000, orders: 1200, lastYearSales: 690000, lastYearOrders: 1080 },
+                { month: '2024-06', sales: 820000, orders: 1280, lastYearSales: 730000, lastYearOrders: 1150 },
+                { month: '2024-07', sales: 850000, orders: 1320, lastYearSales: 760000, lastYearOrders: 1180 },
+                { month: '2024-08', sales: 790000, orders: 1220, lastYearSales: 710000, lastYearOrders: 1100 },
+                { month: '2024-09', sales: 880000, orders: 1360, lastYearSales: 790000, lastYearOrders: 1240 },
+                { month: '2024-10', sales: 920000, orders: 1420, lastYearSales: 820000, lastYearOrders: 1280 },
+                { month: '2024-11', sales: 1050000, orders: 1620, lastYearSales: 930000, lastYearOrders: 1450 },
+                { month: '2024-12', sales: 1180000, orders: 1800, lastYearSales: 1040000, lastYearOrders: 1600 }
+            ],
+            channelData: {
+                internet: { sales: 2880000, orders: 4850, percentage: 34.1 },
+                reseller: { sales: 5570000, orders: 7730, percentage: 65.9 }
+            },
+            products: [
+                { id: 1, name: '山地自行车 Pro', category: '自行车', sales: 890000, quantity: 1250, regionSales: {华北:180000,华东:280000,华南:160000,华中:120000,西南:80000,西北:35000,东北:25000,港澳台:10000} },
+                { id: 2, name: '公路自行车 Elite', category: '自行车', sales: 765000, quantity: 980, regionSales: {华北:150000,华东:240000,华南:140000,华中:100000,西南:70000,西北:30000,东北:25000,港澳台:10000} },
+                { id: 3, name: '儿童自行车套装', category: '自行车', sales: 520000, quantity: 2100, regionSales: {华北:100000,华东:160000,华南:100000,华中:80000,西南:50000,西北:20000,东北:5000,港澳台:5000} },
+                { id: 4, name: '自行车配件套装', category: '配件', sales: 480000, quantity: 1850, regionSales: {华北:90000,华东:150000,华南:90000,华中:70000,西南:40000,西北:20000,东北:15000,港澳台:5000} },
+                { id: 5, name: '骑行头盔 Pro', category: '头盔', sales: 385000, quantity: 3400, regionSales: {华北:70000,华东:120000,华南:70000,华中:55000,西南:35000,西北:15000,东北:15000,港澳台:5000} },
+                { id: 6, name: '运动骑行服', category: '服装', sales: 320000, quantity: 2800, regionSales: {华北:60000,华东:100000,华南:60000,华中:45000,西南:30000,西北:15000,东北:5000,港澳台:5000} },
+                { id: 7, name: '专业骑行鞋', category: '鞋子', sales: 265000, quantity: 1580, regionSales: {华北:50000,华东:85000,华南:50000,华中:35000,西南:25000,西北:10000,东北:5000,港澳台:5000} },
+                { id: 8, name: '折叠自行车', category: '自行车', sales: 240000, quantity: 1200, regionSales: {华北:45000,华东:75000,华南:45000,华中:35000,西南:20000,西北:10000,东北:10000,港澳台:0} },
+                { id: 9, name: '骑行手套套装', category: '配件', sales: 210000, quantity: 1750, regionSales: {华北:40000,华东:65000,华南:40000,华中:30000,西南:20000,西北:10000,东北:5000,港澳台:0} },
+                { id: 10, name: '运动护具套装', category: '配件', sales: 185000, quantity: 1480, regionSales: {华北:35000,华东:58000,华南:35000,华中:27000,西南:18000,西北:10000,东北:2000,港澳台:0} }
+            ],
+            regions: [
+                { name: '北京', value: 850000, region: '华北' },
+                { name: '天津', value: 320000, region: '华北' },
+                { name: '河北', value: 280000, region: '华北' },
+                { name: '山西', value: 180000, region: '华北' },
+                { name: '内蒙古', value: 220000, region: '华北' },
+                { name: '上海', value: 950000, region: '华东' },
+                { name: '江苏', value: 680000, region: '华东' },
+                { name: '浙江', value: 520000, region: '华东' },
+                { name: '安徽', value: 350000, region: '华东' },
+                { name: '福建', value: 420000, region: '华东' },
+                { name: '山东', value: 580000, region: '华东' },
+                { name: '广东', value: 850000, region: '华南' },
+                { name: '广西', value: 320000, region: '华南' },
+                { name: '海南', value: 180000, region: '华南' },
+                { name: '湖南', value: 380000, region: '华中' },
+                { name: '湖北', value: 420000, region: '华中' },
+                { name: '河南', value: 320000, region: '华中' },
+                { name: '四川', value: 450000, region: '西南' },
+                { name: '重庆', value: 220000, region: '西南' },
+                { name: '贵州', value: 160000, region: '西南' },
+                { name: '云南', value: 150000, region: '西南' },
+                { name: '陕西', value: 220000, region: '西北' },
+                { name: '甘肃', value: 120000, region: '西北' },
+                { name: '青海', value: 80000, region: '西北' },
+                { name: '宁夏', value: 60000, region: '西北' },
+                { name: '新疆', value: 80000, region: '西北' },
+                { name: '辽宁', value: 350000, region: '东北' },
+                { name: '吉林', value: 280000, region: '东北' },
+                { name: '黑龙江', value: 260000, region: '东北' },
+                { name: '香港', value: 180000, region: '港澳台' },
+                { name: '澳门', value: 60000, region: '港澳台' },
+                { name: '台湾', value: 80000, region: '港澳台' }
+            ],
+            peakValley: [
+                { month: '2024-03', type: 'peak', reason: '春季骑行旺季' },
+                { month: '2024-07', type: 'peak', reason: '暑期促销活动' },
+                { month: '2024-12', type: 'peak', reason: '年终大促' },
+                { month: '2024-01', type: 'valley', reason: '春节假期影响' },
+                { month: '2024-02', type: 'valley', reason: '冬季淡季' },
+                { month: '2024-08', type: 'valley', reason: '高温天气影响' }
+            ]
+        };
+
+        const dataWarehouseSchema = {
+            tables: {
+                FactInternetSales: ['SalesOrderNumber', 'SalesOrderLineNumber', 'ProductKey', 'CustomerKey', 'OrderDateKey', 'ShipDateKey', 'SalesAmount', 'OrderQuantity'],
+                FactResellerSales: ['SalesOrderNumber', 'SalesOrderLineNumber', 'ProductKey', 'ResellerKey', 'OrderDateKey', 'ShipDateKey', 'SalesAmount', 'OrderQuantity'],
+                DimDate: ['DateKey', 'FullDateAlternateKey', 'CalendarYear', 'CalendarQuarter', 'MonthNumberOfYear', 'EnglishMonthName', 'DayNumberOfWeek'],
+                DimProduct: ['ProductKey', 'EnglishProductName', 'ProductCategoryKey', 'ProductSubcategoryKey', 'StandardCost', 'ListPrice'],
+                DimCustomer: ['CustomerKey', 'GeographyKey', 'FirstName', 'LastName', 'EmailAddress', 'YearlyIncome', 'TotalChildren'],
+                DimGeography: ['GeographyKey', 'City', 'StateProvinceName', 'CountryRegionCode', 'SalesTerritoryKey', 'PostalCode']
+            },
+            relationships: [
+                'FactInternetSales.OrderDateKey → DimDate.DateKey',
+                'FactInternetSales.ProductKey → DimProduct.ProductKey',
+                'FactInternetSales.CustomerKey → DimCustomer.CustomerKey',
+                'FactCustomer.GeographyKey → DimGeography.GeographyKey',
+                'FactResellerSales.OrderDateKey → DimDate.DateKey',
+                'FactResellerSales.ProductKey → DimProduct.ProductKey'
+            ]
+        };
+
+        const sqlQueries = {
+            kpiSales: {
+                query: `SELECT 
+    SUM(CASE WHEN Source = 'Internet' THEN SalesAmount ELSE 0 END) AS InternetSales,
+    SUM(CASE WHEN Source = 'Reseller' THEN SalesAmount ELSE 0 END) AS ResellerSales,
+    SUM(SalesAmount) AS TotalSales
+FROM (
+    SELECT 'Internet' AS Source, SalesAmount
+    FROM FactInternetSales fis
+    JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+    WHERE dd.CalendarYear = 2024
+    UNION ALL
+    SELECT 'Reseller' AS Source, SalesAmount
+    FROM FactResellerSales frs
+    JOIN DimDate dd ON frs.OrderDateKey = dd.DateKey
+    WHERE dd.CalendarYear = 2024
+) AS CombinedSales`,
+                description: '计算年度总销售额，分别统计网络销售和经销商销售渠道'
+            },
+            kpiOrders: {
+                query: `SELECT 
+    COUNT(DISTINCT CASE WHEN Source = 'Internet' THEN SalesOrderNumber END) AS InternetOrders,
+    COUNT(DISTINCT CASE WHEN Source = 'Reseller' THEN SalesOrderNumber END) AS ResellerOrders,
+    COUNT(DISTINCT SalesOrderNumber + Source) AS TotalOrders
+FROM (
+    SELECT 'Internet' AS Source, SalesOrderNumber
+    FROM FactInternetSales fis
+    JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+    WHERE dd.CalendarYear = 2024
+    UNION ALL
+    SELECT 'Reseller' AS Source, SalesOrderNumber
+    FROM FactResellerSales frs
+    JOIN DimDate dd ON frs.OrderDateKey = dd.DateKey
+    WHERE dd.CalendarYear = 2024
+) AS CombinedOrders`,
+                description: '统计年度订单总数，区分网络订单和经销商订单'
+            },
+            kpiCustomers: {
+                query: `SELECT 
+    COUNT(DISTINCT CustomerKey) AS TotalCustomers,
+    COUNT(DISTINCT CASE WHEN YEAR(dd.FullDateAlternateKey) = 2024 THEN CustomerKey END) AS NewCustomers2024
+FROM FactInternetSales fis
+JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+LEFT JOIN (
+    SELECT CustomerKey, MIN(OrderDateKey) AS FirstOrderKey
+    FROM FactInternetSales
+    GROUP BY CustomerKey
+) AS FirstOrders ON fis.CustomerKey = FirstOrders.CustomerKey
+WHERE dd.CalendarYear BETWEEN 2023 AND 2024`,
+                description: '统计客户总数及年度新增客户数'
+            },
+            kpiHotProducts: {
+                query: `SELECT 
+    COUNT(DISTINCT dp.ProductKey) AS HotProductCount
+FROM (
+    SELECT dp.ProductKey, SUM(fis.SalesAmount) AS TotalSales
+    FROM FactInternetSales fis
+    JOIN DimProduct dp ON fis.ProductKey = dp.ProductKey
+    JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+    WHERE dd.CalendarYear = 2024
+    GROUP BY dp.ProductKey
+    HAVING SUM(fis.SalesAmount) > 100000
+) AS HotProducts`,
+                description: '统计年度热销产品数量（销售额超10万）'
+            },
+            monthlyTrend: {
+                query: `SELECT 
+    dd.MonthNumberOfYear,
+    dd.EnglishMonthName,
+    SUM(fis.SalesAmount) AS InternetSales,
+    SUM(frs.SalesAmount) AS ResellerSales,
+    SUM(fis.SalesAmount) + SUM(frs.SalesAmount) AS TotalSales,
+    COUNT(DISTINCT fis.SalesOrderNumber) AS InternetOrders,
+    COUNT(DISTINCT frs.SalesOrderNumber) AS ResellerOrders,
+    LAG(SUM(fis.SalesAmount) + SUM(frs.SalesAmount)) OVER (ORDER BY dd.MonthNumberOfYear) AS LastMonthSales,
+    SUM(fis_prev.SalesAmount) + SUM(frs_prev.SalesAmount) AS LastYearSales
+FROM DimDate dd
+LEFT JOIN FactInternetSales fis ON dd.DateKey = fis.OrderDateKey
+LEFT JOIN FactResellerSales frs ON dd.DateKey = frs.OrderDateKey
+LEFT JOIN FactInternetSales fis_prev ON dd.DateKey - 365 = fis_prev.OrderDateKey
+LEFT JOIN FactResellerSales frs_prev ON dd.DateKey - 365 = frs_prev.OrderDateKey
+WHERE dd.CalendarYear = 2024
+GROUP BY dd.MonthNumberOfYear, dd.EnglishMonthName
+ORDER BY dd.MonthNumberOfYear`,
+                description: '月度销售趋势分析，包含同比数据对比'
+            },
+            productRanking: {
+                query: `SELECT 
+    dp.EnglishProductName,
+    pc.EnglishProductCategoryName AS CategoryName,
+    SUM(fis.SalesAmount) AS TotalSales,
+    SUM(fis.OrderQuantity) AS TotalQuantity,
+    ROUND(SUM(fis.SalesAmount) / (SELECT SUM(SalesAmount) FROM FactInternetSales WHERE OrderDateKey BETWEEN (SELECT MIN(DateKey) FROM DimDate WHERE CalendarYear=2024) AND (SELECT MAX(DateKey) FROM DimDate WHERE CalendarYear=2024)) * 100, 2) AS SalesPercentage
+FROM FactInternetSales fis
+JOIN DimProduct dp ON fis.ProductKey = dp.ProductKey
+JOIN DimProductSubcategory ps ON dp.ProductSubcategoryKey = ps.ProductSubcategoryKey
+JOIN DimProductCategory pc ON ps.ProductCategoryKey = pc.ProductCategoryKey
+JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+WHERE dd.CalendarYear = 2024
+GROUP BY dp.EnglishProductName, pc.EnglishProductCategoryName
+ORDER BY TotalSales DESC
+LIMIT 10`,
+                description: '按销售额排序的Top10热销产品，含类别和销售占比'
+            },
+            geoDistribution: {
+                query: `SELECT 
+    dg.StateProvinceName,
+    dg.CountryRegionCode,
+    dt.SalesTerritoryRegion,
+    SUM(fis.SalesAmount) AS RegionSales,
+    COUNT(DISTINCT fis.CustomerKey) AS CustomerCount,
+    ROUND(SUM(fis.SalesAmount) / (SELECT SUM(SalesAmount) FROM FactInternetSales WHERE OrderDateKey BETWEEN (SELECT MIN(DateKey) FROM DimDate WHERE CalendarYear=2024) AND (SELECT MAX(DateKey) FROM DimDate WHERE CalendarYear=2024)) * 100, 2) AS RegionPercentage
+FROM FactInternetSales fis
+JOIN DimCustomer dc ON fis.CustomerKey = dc.CustomerKey
+JOIN DimGeography dg ON dc.GeographyKey = dg.GeographyKey
+JOIN DimSalesTerritory dt ON dg.SalesTerritoryKey = dt.SalesTerritoryKey
+JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+WHERE dd.CalendarYear = 2024
+GROUP BY dg.StateProvinceName, dg.CountryRegionCode, dt.SalesTerritoryRegion
+ORDER BY RegionSales DESC`,
+                description: '各区域销售分布，包含客户数量和区域销售占比'
+            },
+            channelComparison: {
+                query: `SELECT 
+    'Internet' AS Channel,
+    SUM(SalesAmount) AS TotalSales,
+    COUNT(DISTINCT SalesOrderNumber) AS TotalOrders,
+    COUNT(DISTINCT CustomerKey) AS CustomerCount,
+    ROUND(AVG(SalesAmount / NULLIF(OrderQuantity, 0)), 2) AS AvgOrderValue
+FROM FactInternetSales fis
+JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+WHERE dd.CalendarYear = 2024
+UNION ALL
+SELECT 
+    'Reseller' AS Channel,
+    SUM(SalesAmount) AS TotalSales,
+    COUNT(DISTINCT SalesOrderNumber) AS TotalOrders,
+    COUNT(DISTINCT ResellerKey) AS CustomerCount,
+    ROUND(AVG(SalesAmount / NULLIF(OrderQuantity, 0)), 2) AS AvgOrderValue
+FROM FactResellerSales frs
+JOIN DimDate dd ON frs.OrderDateKey = dd.DateKey
+WHERE dd.CalendarYear = 2024`,
+                description: '网络销售与经销商销售渠道对比分析'
+            },
+            productDetail: {
+                query: `SELECT 
+    dd.EnglishMonthName,
+    SUM(fis.SalesAmount) AS MonthlySales,
+    SUM(fis.OrderQuantity) AS MonthlyQuantity,
+    dg.StateProvinceName,
+    SUM(CASE WHEN dg.StateProvinceName = 'Beijing' THEN fis.SalesAmount ELSE 0 END) AS BeijingSales,
+    SUM(CASE WHEN dg.StateProvinceName = 'Shanghai' THEN fis.SalesAmount ELSE 0 END) AS ShanghaiSales,
+    SUM(CASE WHEN dg.StateProvinceName = 'Guangdong' THEN fis.SalesAmount ELSE 0 END) AS GuangdongSales
+FROM FactInternetSales fis
+JOIN DimProduct dp ON fis.ProductKey = dp.ProductKey
+JOIN DimDate dd ON fis.OrderDateKey = dd.DateKey
+JOIN DimCustomer dc ON fis.CustomerKey = dc.CustomerKey
+JOIN DimGeography dg ON dc.GeographyKey = dg.GeographyKey
+WHERE dp.EnglishProductName = ?
+    AND dd.CalendarYear = 2024
+GROUP BY dd.MonthNumberOfYear, dd.EnglishMonthName, dg.StateProvinceName
+ORDER BY dd.MonthNumberOfYear`,
+                description: '单个产品的月度销售明细及区域分布'
+            }
+        };
+
+        let currentPeriod = 'year';
+
+        function formatCurrency(value) {
+            if (value >= 10000000) return (value / 10000000).toFixed(2) + '千万';
+            if (value >= 10000) return (value / 10000).toFixed(2) + '万';
+            return value.toLocaleString();
+        }
+
+        function updateKpiCards(data) {
+            document.querySelector('#salesKpi .kpi-value').textContent = '¥' + formatCurrency(data.totalSales);
+            document.querySelector('#ordersKpi .kpi-value').textContent = data.totalOrders.toLocaleString();
+            document.querySelector('#customersKpi .kpi-value').textContent = data.totalCustomers.toLocaleString();
+            document.querySelector('#hotProductsKpi .kpi-value').textContent = data.hotProducts.toString();
+            
+            updateChange('#salesChange', data.salesChange);
+            updateChange('#ordersChange', data.ordersChange);
+            updateChange('#customersChange', data.customersChange);
+            updateChange('#hotProductsChange', data.hotProductsChange);
+        }
+
+        function updateChange(selector, value) {
+            const el = document.querySelector(selector);
+            if (value > 0) {
+                el.textContent = '↑ ' + value + '%';
+                el.className = 'kpi-change up';
+            } else {
+                el.textContent = '↓ ' + Math.abs(value) + '%';
+                el.className = 'kpi-change down';
+            }
+        }
+
+        function initTrendChart() {
+            const chart = echarts.init(document.getElementById('trendChart'));
+            const months = mockData.monthlyData.map(d => d.month.slice(5));
+            const sales = mockData.monthlyData.map(d => d.sales);
+            const lastYearSales = mockData.monthlyData.map(d => d.lastYearSales);
+            const orders = mockData.monthlyData.map(d => d.orders);
+
+            const peakPoints = mockData.peakValley.filter(p => p.type === 'peak').map(p => {
+                const idx = mockData.monthlyData.findIndex(m => m.month === p.month);
+                return { name: p.month.slice(5), value: sales[idx], markPoint: p.reason };
+            });
+
+            const valleyPoints = mockData.peakValley.filter(p => p.type === 'valley').map(p => {
+                const idx = mockData.monthlyData.findIndex(m => m.month === p.month);
+                return { name: p.month.slice(5), value: sales[idx], markPoint: p.reason };
+            });
+
+            const option = {
+                backgroundColor: 'transparent',
+                grid: { top: 30, right: 50, bottom: 40, left: 60 },
+                tooltip: {
+                    trigger: 'axis',
+                    backgroundColor: 'rgba(0, 120, 212, 0.9)',
+                    borderColor: '#0078d4',
+                    textStyle: { color: '#fff' },
+                    formatter: (params) => {
+                        let result = params[0].axisValue + '月<br/>';
+                        params.forEach(item => {
+                            result += `${item.marker}${item.seriesName}: ${item.seriesName.includes('订单') ? item.value + '单' : '¥' + formatCurrency(item.value)}<br/>`;
+                        });
+                        return result;
+                    }
+                },
+                legend: { data: ['本年销售额', '去年销售额', '订单量'], textStyle: { color: 'rgba(255,255,255,0.7)' }, top: 0 },
+                xAxis: { type: 'category', data: months, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.2)' } }, axisLabel: { color: 'rgba(255,255,255,0.7)' }, axisTick: { show: false } },
+                yAxis: [
+                    { type: 'value', name: '销售额', axisLine: { show: false }, axisLabel: { color: 'rgba(255,255,255,0.7)', formatter: (v) => (v / 10000).toFixed(0) + '万' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+                    { type: 'value', name: '订单量', axisLine: { show: false }, axisLabel: { color: 'rgba(255,255,255,0.7)' }, splitLine: { show: false } }
+                ],
+                series: [
+                    { name: '本年销售额', type: 'line', data: sales, smooth: true, symbol: 'circle', symbolSize: 8, lineStyle: { color: '#00a8e8', width: 3 }, itemStyle: { color: '#00a8e8' }, areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(0,168,232,0.3)'},{offset:1,color:'rgba(0,168,232,0.05)'}]) },
+                        markPoint: {
+                            data: peakPoints.map(p => ({ name: p.name + '峰', value: p.markPoint, xAxis: p.name, yAxis: p.value + 50000, itemStyle: { color: '#ff6b6b' } })).concat(
+                                valleyPoints.map(p => ({ name: p.name + '谷', value: p.markPoint, xAxis: p.name, yAxis: p.value - 50000, itemStyle: { color: '#00d4aa' } }))
+                            ),
+                            label: { formatter: '{b}\n{c}', color: '#fff', fontSize: 10 }
+                        }
+                    },
+                    { name: '去年销售额', type: 'line', data: lastYearSales, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: 'rgba(255,255,255,0.4)', width: 2, type: 'dashed' }, itemStyle: { color: 'rgba(255,255,255,0.4)' } },
+                    { name: '订单量', type: 'line', data: orders, yAxisIndex: 1, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#00d4aa', width: 2 }, itemStyle: { color: '#00d4aa' } }
+                ]
+            };
+            chart.setOption(option);
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        function initChannelChart() {
+            const chart = echarts.init(document.getElementById('channelChart'));
+            
+            const totalSales = mockData.channelData.internet.sales + mockData.channelData.reseller.sales;
+            const totalOrders = mockData.channelData.internet.orders + mockData.channelData.reseller.orders;
+            
+            const option = {
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    backgroundColor: 'rgba(0, 120, 212, 0.9)',
+                    borderColor: '#0078d4',
+                    textStyle: { color: '#fff' },
+                    formatter: (params) => {
+                        let result = '';
+                        params.forEach(item => {
+                            const data = mockData.channelData[item.name.toLowerCase()];
+                            if (item.seriesName === '销售额占比') {
+                                result += `${item.marker}${item.name}: ¥${formatCurrency(data.sales)} (${item.value}%)<br/>`;
+                            } else {
+                                result += `${item.marker}${item.name}: ${data.orders.toLocaleString()}单 (${item.value}%)<br/>`;
+                            }
+                        });
+                        return result;
+                    }
+                },
+                legend: {
+                    data: ['网络销售', '经销商销售'],
+                    textStyle: { color: 'rgba(255, 255, 255, 0.7)' },
+                    top: 0
+                },
+                grid: {
+                    top: 40,
+                    left: 60,
+                    right: 20,
+                    bottom: 30
+                },
+                xAxis: {
+                    type: 'category',
+                    data: ['销售额占比', '订单量占比'],
+                    axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.2)' } },
+                    axisLabel: { color: 'rgba(255, 255, 255, 0.7)' },
+                    axisTick: { show: false }
+                },
+                yAxis: {
+                    type: 'value',
+                    max: 100,
+                    axisLine: { show: false },
+                    axisLabel: { 
+                        color: 'rgba(255, 255, 255, 0.7)',
+                        formatter: '{value}%'
+                    },
+                    splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.1)' } }
+                },
+                series: [
+                    {
+                        name: '网络销售',
+                        type: 'bar',
+                        stack: 'total',
+                        barWidth: '50%',
+                        itemStyle: {
+                            color: '#00d4aa',
+                            borderRadius: [4, 4, 0, 0]
+                        },
+                        emphasis: {
+                            itemStyle: {
+                                color: '#00e8bc'
+                            }
+                        },
+                        data: [
+                            mockData.channelData.internet.percentage,
+                            ((mockData.channelData.internet.orders / totalOrders) * 100).toFixed(2)
+                        ]
+                    },
+                    {
+                        name: '经销商销售',
+                        type: 'bar',
+                        stack: 'total',
+                        barWidth: '50%',
+                        itemStyle: {
+                            color: '#0078d4',
+                            borderRadius: [4, 4, 0, 0]
+                        },
+                        emphasis: {
+                            itemStyle: {
+                                color: '#0099ff'
+                            }
+                        },
+                        data: [
+                            mockData.channelData.reseller.percentage,
+                            ((mockData.channelData.reseller.orders / totalOrders) * 100).toFixed(2)
+                        ]
+                    }
+                ]
+            };
+            chart.setOption(option);
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        function initProductTable() {
+            const tbody = document.querySelector('#productTable tbody');
+            tbody.innerHTML = '';
+            mockData.products.forEach((product, index) => {
+                const tr = document.createElement('tr');
+                tr.onclick = () => showProductDetail(product);
+                tr.innerHTML = `
+                    <td><span class="rank ${index < 3 ? 'top3' : 'other'}">${index + 1}</span></td>
+                    <td>${product.name}</td>
+                    <td><span class="category-tag cat-${product.category === '自行车' ? 'bike' : product.category === '配件' ? 'parts' : 'cloth'}">${product.category}</span></td>
+                    <td>¥${formatCurrency(product.sales)}</td>
+                    <td>${product.quantity.toLocaleString()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function initGeoChart() {
+            const chart = echarts.init(document.getElementById('geoChart'));
+            const geoData = mockData.regions.map(r => ({ name: r.name, value: r.value }));
+            
+            const option = {
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'item',
+                    backgroundColor: 'rgba(0, 120, 212, 0.9)',
+                    borderColor: '#0078d4',
+                    textStyle: { color: '#fff' },
+                    formatter: (params) => `${params.name}<br/>销售额: ¥${formatCurrency(params.value)}`
+                },
+                visualMap: {
+                    min: 0,
+                    max: 1000000,
+                    left: 'left',
+                    top: 'bottom',
+                    textStyle: { color: 'rgba(255,255,255,0.7)' },
+                    inRange: {
+                        color: ['rgba(0, 120, 212, 0.3)', 'rgba(0, 168, 232, 0.6)', 'rgba(0, 212, 170, 0.8)', '#00d4aa']
+                    }
+                },
+                series: [{
+                    name: '销售额',
+                    type: 'map',
+                    mapType: 'china',
+                    roam: false,
+                    itemStyle: {
+                        areaColor: 'rgba(0, 120, 212, 0.1)',
+                        borderColor: 'rgba(0, 120, 212, 0.3)',
+                        borderWidth: 1
+                    },
+                    emphasis: {
+                        itemStyle: {
+                            areaColor: 'rgba(0, 212, 170, 0.6)'
+                        }
+                    },
+                    data: geoData
+                }]
+            };
+            chart.setOption(option);
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        function showProductDetail(product) {
+            document.getElementById('modalTitle').textContent = product.name + ' - 销售详情';
+            document.getElementById('modalSql').textContent = sqlQueries.productDetail.query.replace('?', `'${product.name}'`);
+            
+            const regionNames = ['华北', '华东', '华南', '华中', '西南', '西北', '东北', '港澳台'];
+            const regionValues = regionNames.map(r => product.regionSales[r] || 0);
+            
+            const detailHtml = `
+                <div style="margin-bottom: 20px;">
+                    <div style="display: flex; gap: 30px; margin-bottom: 15px;">
+                        <div><span style="color: rgba(255,255,255,0.6);">类别：</span><span style="color: #fff;">${product.category}</span></div>
+                        <div><span style="color: rgba(255,255,255,0.6);">总销售额：</span><span style="color: #00a8e8; font-weight: bold;">¥${formatCurrency(product.sales)}</span></div>
+                        <div><span style="color: rgba(255,255,255,0.6);">总销量：</span><span style="color: #00d4aa; font-weight: bold;">${product.quantity}件</span></div>
+                    </div>
+                    <div><span style="color: rgba(255,255,255,0.6);">区域销售分布：</span></div>
+                    <div id="productRegionChart" style="height: 200px; margin-top: 10px;"></div>
+                </div>
+            `;
+            document.getElementById('modalBody').innerHTML = detailHtml;
+            document.getElementById('modal').classList.add('show');
+            
+            setTimeout(() => {
+                const regionChart = echarts.init(document.getElementById('productRegionChart'));
+                regionChart.setOption({
+                    backgroundColor: 'transparent',
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(0, 120, 212, 0.9)', textStyle: { color: '#fff' } },
+                    grid: { top: 10, right: 10, bottom: 30, left: 50 },
+                    xAxis: { type: 'value', axisLine: { show: false }, axisLabel: { color: 'rgba(255,255,255,0.7)', formatter: (v) => (v / 10000).toFixed(0) + '万' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+                    yAxis: { type: 'category', data: regionNames.reverse(), axisLine: { lineStyle: { color: 'rgba(255,255,255,0.2)' } }, axisLabel: { color: 'rgba(255,255,255,0.85)' } },
+                    series: [{ type: 'bar', data: regionValues.reverse().map((v, i) => ({ value: v, itemStyle: { color: new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:['#0078d4','#00a8e8','#00d4aa','#ffc107'][i%4]},{offset:1,color:['#00a8e8','#00d4aa','#ffc107','#0078d4'][i%4]}]), borderRadius: [0,4,4,0] } })), barWidth: '60%' }]
+                });
+            }, 100);
+        }
+
+        document.getElementById('modalClose').onclick = () => document.getElementById('modal').classList.remove('show');
+        document.getElementById('modal').onclick = (e) => e.target === document.getElementById('modal') && document.getElementById('modal').classList.remove('show');
+
+        document.getElementById('yearBtn').onclick = () => {
+            currentPeriod = 'year';
+            document.getElementById('yearBtn').className = 'period-btn active';
+            document.getElementById('monthBtn').className = 'period-btn inactive';
+            updateKpiCards(mockData.yearData);
+        };
+
+        document.getElementById('monthBtn').onclick = () => {
+            currentPeriod = 'month';
+            document.getElementById('monthBtn').className = 'period-btn active';
+            document.getElementById('yearBtn').className = 'period-btn inactive';
+            updateKpiCards(mockData.monthData);
+        };
+
+        document.getElementById('categoryFilter').onchange = () => {
+            const filter = document.getElementById('categoryFilter').value;
+            const tbody = document.querySelector('#productTable tbody');
+            tbody.innerHTML = '';
+            const filtered = filter === 'all' ? mockData.products : mockData.products.filter(p => p.category === filter);
+            filtered.forEach((product, index) => {
+                const tr = document.createElement('tr');
+                tr.onclick = () => showProductDetail(product);
+                tr.innerHTML = `
+                    <td><span class="rank ${index < 3 ? 'top3' : 'other'}">${index + 1}</span></td>
+                    <td>${product.name}</td>
+                    <td><span class="category-tag cat-${product.category === '自行车' ? 'bike' : product.category === '配件' ? 'parts' : 'cloth'}">${product.category}</span></td>
+                    <td>¥${formatCurrency(product.sales)}</td>
+                    <td>${product.quantity.toLocaleString()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        };
+
+        updateKpiCards(mockData.yearData);
+        initTrendChart();
+        initChannelChart();
+        initProductTable();
+        initGeoChart();
+
+        document.getElementById('sqlBtn').addEventListener('click', () => {
+            document.getElementById('schemaTables').textContent = JSON.stringify(dataWarehouseSchema.tables, null, 2);
+            
+            const relationshipsHtml = dataWarehouseSchema.relationships.map(r => `<li style="color: #00d4aa; font-size: 12px; margin-bottom: 5px; list-style: none;">• ${r}</li>`).join('');
+            document.getElementById('schemaRelationships').innerHTML = `<ul style="padding: 0; margin: 0;">${relationshipsHtml}</ul>`;
+            
+            const tabsHtml = Object.keys(sqlQueries).map(key => {
+                const label = key.replace('kpi', '').replace('Monthly', '月度').replace('Product', '产品').replace('Geo', '地理').replace('Channel', '渠道').replace('Detail', '详情').replace('Ranking', '排行').replace('Distribution', '分布').replace('Comparison', '对比').replace('Trend', '趋势');
+                return `<button class="sql-tab-btn" data-key="${key}" style="background: rgba(0, 120, 212, 0.3); border: 1px solid rgba(0, 120, 212, 0.5); border-radius: 4px; padding: 4px 10px; color: rgba(255,255,255,0.8); font-size: 11px; cursor: pointer; margin-right: 8px; margin-bottom: 5px;">${label || key}</button>`;
+            }).join('');
+            document.getElementById('sqlTabs').innerHTML = tabsHtml;
+            
+            document.getElementById('sqlModal').classList.add('show');
+            showSqlQuery('kpiSales');
+        });
+
+        document.getElementById('sqlModalClose').addEventListener('click', () => {
+            document.getElementById('sqlModal').classList.remove('show');
+        });
+
+        document.getElementById('sqlModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('sqlModal')) {
+                document.getElementById('sqlModal').classList.remove('show');
+            }
+        });
+
+        function showSqlQuery(key) {
+            if (sqlQueries[key]) {
+                document.getElementById('sqlDescription').textContent = sqlQueries[key].description;
+                document.getElementById('sqlQuery').textContent = sqlQueries[key].query;
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('sql-tab-btn')) {
+                const key = e.target.getAttribute('data-key');
+                showSqlQuery(key);
+            }
+        });
+    </script>
+</body>
+</html>
